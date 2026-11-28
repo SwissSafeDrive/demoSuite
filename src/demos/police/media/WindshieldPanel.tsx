@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { fetchWindshieldCrop, getPassCrops } from "../api";
 import type { Pass } from "../types";
 import { loadCropStrip, type CropStrip } from "./cropStrip";
+import { followCrop, type Playhead } from "./playhead";
+import { usePlayheadSelected } from "./usePlayheadSelected";
 import "./media.css";
 
 type Seek = (time: number) => void;
@@ -13,21 +15,24 @@ export type FlagControls = {
 
 type WindshieldPanelProps = FlagControls & {
   pass: Pass;
-  frame: number | null;
+  playhead: Playhead;
   playing: boolean;
   onSeek: Seek;
 };
 
 import { bridgeDecision, seconds } from "./passAnalysis";
 
-function WindshieldCrop({ strip, frame, playing }: { strip: CropStrip } & Pick<WindshieldPanelProps, "frame" | "playing">) {
+function WindshieldCrop({ strip, playhead, playing }: { strip: CropStrip } & Pick<WindshieldPanelProps, "playhead" | "playing">) {
   const [zoom, setZoom] = useState(1);
-  const url = strip.cropAt(frame, playing ? 2 : 0);
+  const imageRef = useRef<HTMLImageElement>(null);
+  const tolerance = playing ? 2 : 0;
+  const hasCrop = usePlayheadSelected(playhead, (frame) => strip.cropAt(frame, tolerance) !== null);
+  useLayoutEffect(() => (imageRef.current ? followCrop(playhead, strip, tolerance, imageRef.current) : undefined), [playhead, strip, tolerance, hasCrop]);
   return (
     <>
-      <div className="windshield-viewport" tabIndex={url && zoom > 1 ? 0 : undefined} aria-label="Windshield crop">
-        {url ? (
-          <img src={url} alt="Windshield" draggable={false} style={{ width: `${zoom * 100}%` }} />
+      <div className="windshield-viewport" tabIndex={hasCrop && zoom > 1 ? 0 : undefined} aria-label="Windshield crop">
+        {hasCrop ? (
+          <img ref={imageRef} alt="Windshield" draggable={false} style={{ width: `${zoom * 100}%` }} />
         ) : (
           <p>Not assessable</p>
         )}
@@ -63,7 +68,7 @@ function Snapshot({ strip, snapshot, onSeek }: { strip: CropStrip; snapshot: { f
   );
 }
 
-export default function WindshieldPanel({ pass, frame, playing, onSeek, onFlag, flagDisabled, flagError }: WindshieldPanelProps) {
+export default function WindshieldPanel({ pass, playhead, playing, onSeek, onFlag, flagDisabled, flagError }: WindshieldPanelProps) {
   const { passId, flagged_manually: flaggedManually } = pass;
   const [strip, setStrip] = useState<CropStrip | null>(null);
   const [cropError, setCropError] = useState(false);
@@ -106,7 +111,7 @@ export default function WindshieldPanel({ pass, frame, playing, onSeek, onFlag, 
           <p>Loading windshield…</p>
         </div>
       ) : (
-        <WindshieldCrop strip={strip} frame={frame} playing={playing} />
+        <WindshieldCrop strip={strip} playhead={playhead} playing={playing} />
       )}
       <div className="windshield-case">
         <button type="button" onClick={onFlag} disabled={flagDisabled || flaggedManually}>
