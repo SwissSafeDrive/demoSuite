@@ -56,79 +56,9 @@ export function overlayLabel(signal: NonNullable<OverlayVehicle["signal"]>, show
   return formatSignal(label, signal.percent, showPercent);
 }
 
-function blurPass(source: Uint8ClampedArray, target: Uint8ClampedArray, width: number, height: number, radius: number, horizontal: boolean) {
-  const length = horizontal ? width : height;
-  const lines = horizontal ? height : width;
-  const step = horizontal ? 4 : width * 4;
-  const stride = horizontal ? width * 4 : 4;
-  const count = radius * 2 + 1;
-
-  for (let line = 0; line < lines; line++) {
-    for (let channel = 0; channel < 3; channel++) {
-      const start = line * stride + channel;
-      let sum = source[start] * (radius + 1);
-      for (let i = 1; i <= radius; i++) {
-        sum += source[start + Math.min(i, length - 1) * step];
-      }
-      for (let i = 0; i < length; i++) {
-        target[start + i * step] = sum / count;
-        sum -= source[start + Math.max(0, i - radius) * step];
-        sum += source[start + Math.min(length - 1, i + radius + 1) * step];
-      }
-    }
-  }
-}
-
-function boxBlurRadiusForGaussianSigma(sigma: number, sampleScale: number) {
-  return Math.max(1, Math.round(Math.sqrt(3) * sigma * sampleScale));
-}
-
-function blurPlate(
-  context: CanvasRenderingContext2D,
-  video: HTMLVideoElement,
-  sample: CanvasRenderingContext2D | null,
-  box: OverlayVehicle["box"],
-  clip: Dimensions,
-) {
-  const [x1, y1, x2, y2] = box;
-  const left = Math.max(0, x1);
-  const top = Math.max(0, y1 + 0.65 * (y2 - y1));
-  const width = Math.min(clip.width, x2) - left;
-  const height = Math.min(clip.height, y2 + 8) - top;
-  if (width <= 0 || height <= 0) return;
-
-  if (sample) {
-    try {
-      const sampleScale = Math.min(1, 96 / Math.max(width, height));
-      const sampleWidth = Math.max(1, Math.round(width * sampleScale));
-      const sampleHeight = Math.max(1, Math.round(height * sampleScale));
-      const scaleX = video.videoWidth / clip.width;
-      const scaleY = video.videoHeight / clip.height;
-      sample.canvas.width = sampleWidth;
-      sample.canvas.height = sampleHeight;
-      sample.drawImage(video, left * scaleX, top * scaleY, width * scaleX, height * scaleY, 0, 0, sampleWidth, sampleHeight);
-
-      const pixels = sample.getImageData(0, 0, sampleWidth, sampleHeight);
-      const intermediate = new Uint8ClampedArray(pixels.data.length);
-      const sigma = Math.max(8, (x2 - x1) * 0.045);
-      const radius = boxBlurRadiusForGaussianSigma(sigma, sampleScale);
-      blurPass(pixels.data, intermediate, sampleWidth, sampleHeight, radius, true);
-      blurPass(intermediate, pixels.data, sampleWidth, sampleHeight, radius, false);
-      sample.putImageData(pixels, 0, 0);
-      context.drawImage(sample.canvas, left, top, width, height);
-      return;
-    } catch (error) {
-      if (!(error instanceof DOMException)) throw error;
-    }
-  }
-  context.fillStyle = "#1a1a1a";
-  context.fillRect(left, top, width, height);
-}
-
 export function drawVideoOverlay(
   canvas: HTMLCanvasElement,
   video: HTMLVideoElement,
-  sample: CanvasRenderingContext2D | null,
   playback: ClipPlayback,
   time: number,
   selectedPassId: string,
@@ -154,10 +84,6 @@ export function drawVideoOverlay(
     context.beginPath();
     context.rect(0, 0, clip.width, clip.height);
     context.clip();
-
-    for (const { box } of vehicles) {
-      blurPlate(context, video, sample, box, clip);
-    }
 
     const vehiclesWithSignalsLast = [...vehicles].sort((a, b) => Number(!!a.signal) - Number(!!b.signal));
     const unit = window.devicePixelRatio / scaleX;

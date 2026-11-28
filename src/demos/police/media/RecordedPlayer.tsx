@@ -29,13 +29,12 @@ function ClipVideo({ playback, pass, seekTime, onOpenPass, flagControls }: Recor
     const canvas = canvasRef.current;
     if (!video || !canvas) return;
 
-    const sample = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
     const hasVideoCallbacks = typeof video.requestVideoFrameCallback === "function";
     let frameId = 0;
 
     const draw = () => {
       if (displayedTime.current === null) return;
-      drawVideoOverlay(canvas, video, sample, playback, displayedTime.current, passId);
+      drawVideoOverlay(canvas, video, playback, displayedTime.current, passId);
     };
 
     const showFrame = (time: number) => {
