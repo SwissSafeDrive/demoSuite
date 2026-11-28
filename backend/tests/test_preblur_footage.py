@@ -80,8 +80,9 @@ def test_preblur_clip_keeps_frame_count_drops_audio_keyframes_and_blurs(tmp_path
     box = [100, 40, 220, 140]
     preblur_clip(source_clip, out, {3: [box], 4: [box]}, bitrate="20M", gop=5)
 
-    info = probe(out, "codec_name", "width", "height", "r_frame_rate", "nb_read_frames")
-    assert (info["codec_name"], info["width"], info["height"]) == ("h264", 320, 180)
+    info = probe(out, "codec_name", "codec_tag_string", "profile", "pix_fmt", "width", "height", "r_frame_rate", "nb_read_frames")
+    assert (info["codec_name"], info["codec_tag_string"], info["profile"], info["pix_fmt"]) == ("hevc", "hvc1", "Main", "yuv420p")
+    assert (info["width"], info["height"]) == (320, 180)
     assert info["r_frame_rate"] == "25/1"
     assert info["nb_read_frames"] == "12"
     streams = subprocess.run([FFPROBE, "-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", str(out)],

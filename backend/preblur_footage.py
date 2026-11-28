@@ -1,4 +1,4 @@
-"""Re-encode the demo clips with every tracked plate region blurred into the video."""
+"""Re-encode the demo clips as HEVC with every tracked plate region blurred into the video."""
 
 import argparse
 import subprocess
@@ -42,6 +42,12 @@ def blur_boxes_by_frame(records):
     return boxes
 
 
+def bitrate_kbps(bitrate):
+    """x265 VBV limits take kbit/s, while ffmpeg's -b:v takes suffixes like 40M."""
+    scale = {"k": 1, "M": 1000}.get(bitrate[-1])
+    return int(float(bitrate[:-1]) * scale) if scale else int(bitrate) // 1000
+
+
 def preblur_clip(source, output, boxes, bitrate=DEFAULT_BITRATE, gop=GOP):
     capture = cv2.VideoCapture(str(source))
     try:
@@ -49,13 +55,15 @@ def preblur_clip(source, output, boxes, bitrate=DEFAULT_BITRATE, gop=GOP):
         height = int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT))
         fps = capture.get(cv2.CAP_PROP_FPS)
         output.parent.mkdir(parents=True, exist_ok=True)
+        kbps = bitrate_kbps(bitrate)
         encoder = subprocess.Popen(
             [FFMPEG, "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24",
              "-s", f"{width}x{height}", "-r", f"{fps:g}", "-i", "-", "-an",
              "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p",
-             "-c:v", "libx264", "-preset", "veryfast", "-x264-params", "rc-lookahead=5:frame-threads=2", "-b:v", bitrate, "-maxrate", bitrate,
-             "-bufsize", bitrate, "-g", str(gop), "-keyint_min", str(gop),
-             "-sc_threshold", "0", "-bf", "2",
+             "-c:v", "libx265", "-preset", "fast", "-profile:v", "main", "-b:v", bitrate,
+             "-x265-params",
+             f"keyint={gop}:min-keyint={gop}:scenecut=0:open-gop=0:bframes=2:vbv-maxrate={kbps}:vbv-bufsize={kbps}:log-level=error",
+             "-tag:v", "hvc1",
              "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
              "-color_range", "tv", "-movflags", "+faststart", str(output)],
             stdin=subprocess.PIPE)
