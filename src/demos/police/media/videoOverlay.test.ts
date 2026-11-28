@@ -1,7 +1,7 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import fixture from "../../../../backend/fixtures/passes.json";
 import type { ClipPlayback } from "../types";
-import { overlayLabel, vehiclesAtTime, vehicleAtPoint } from "./videoOverlay";
+import { drawVideoOverlay, overlayLabel, vehiclesAtTime, vehicleAtPoint } from "./videoOverlay";
 
 const clip = fixture[0].clip;
 const frame = 1203;
@@ -47,4 +47,33 @@ test.each([
   const signal = { label: "SIMULATED SIGNAL", percent } as const;
   expect(overlayLabel(signal, false)).toBe(label);
   expect(overlayLabel(signal, true)).toBe(`${label} ${percent}%`);
+});
+
+function drawOnFakeCanvas(selectedPassId: string) {
+  const calls: string[] = [];
+  const context = new Proxy(
+    { measureText: () => ({ width: 10 }) } as Record<string, unknown>,
+    {
+      get: (target, name: string) => target[name] ?? (() => void calls.push(name)),
+      set: () => true,
+    },
+  );
+  const canvas = { clientWidth: 1000, clientHeight: 600, width: 0, height: 0, getContext: () => context } as unknown as HTMLCanvasElement;
+  const video = new Proxy(
+    { videoWidth: clip.width, videoHeight: clip.height, readyState: 4 },
+    { get: (target, name: string) => { if (name in target) return target[name as keyof typeof target]; throw new Error(`video.${name} read`); } },
+  ) as unknown as HTMLVideoElement;
+  vi.stubGlobal("window", { devicePixelRatio: 1 });
+  drawVideoOverlay(canvas, video, { ...playback, mediaPath: "/unused" }, 48.12, selectedPassId);
+  vi.unstubAllGlobals();
+  return calls;
+}
+
+test("draws tracking boxes and the selected Pass outline without reading any video pixels", () => {
+  const calls = drawOnFakeCanvas(vehicles[0].passId);
+
+  expect(calls.filter((call) => call === "strokeRect")).toHaveLength(vehicles.length + 2);
+  for (const pixelCall of ["drawImage", "getImageData", "putImageData", "fillRect"]) {
+    expect(calls).not.toContain(pixelCall);
+  }
 });
