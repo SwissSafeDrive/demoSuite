@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from backend.publish_assets import UploadError, build_manifest, upload_plan, upload
+from backend.publish_assets import HttpStatusError, UploadError, build_manifest, load_env_file, main, upload_plan, upload
 
 HOST = ".".join(("teststore", "blob", "core", "windows", "net"))
 SAS = f"https://{HOST}/demo-assets?sample=private-test-value"
@@ -110,3 +110,66 @@ def test_upload_stops_before_the_manifest_when_a_file_fails_and_hides_the_sas(bu
     assert len(sent) == 1
     assert "private-test-value" not in str(error.value)
     assert "v2/footage/Cba002.mp4" in str(error.value)
+
+
+def flaky(failures):
+    calls = []
+
+    def put(url, path):
+        calls.append(url)
+        if len(calls) <= len(failures):
+            raise failures[len(calls) - 1]
+
+    return put, calls
+
+
+@pytest.mark.parametrize("error", [TimeoutError(), ConnectionResetError(), HttpStatusError(503), HttpStatusError(429)])
+def test_upload_retries_a_transient_failure_with_growing_backoff(tmp_path, error):
+    put, calls = flaky([error, error])
+    waits = []
+    upload([(tmp_path, "v2/a.jpg")], SAS, put, sleep=waits.append)
+    assert len(calls) == 3
+    assert waits == [1, 2]
+
+
+def test_upload_does_not_retry_a_non_transient_failure(tmp_path):
+    put, calls = flaky([HttpStatusError(403)])
+    with pytest.raises(UploadError, match="v2/a.jpg: HttpStatusError"):
+        upload([(tmp_path, "v2/a.jpg")], SAS, put, sleep=lambda s: pytest.fail("slept"))
+    assert len(calls) == 1
+
+
+def test_upload_gives_up_after_five_attempts_naming_only_blob_and_error_type(tmp_path):
+    put, calls = flaky([TimeoutError(f"slow {SAS}")] * 9)
+    with pytest.raises(UploadError) as error:
+        upload([(tmp_path, "v2/a.jpg")], SAS, put, sleep=lambda s: None)
+    assert len(calls) == 5
+    assert str(error.value) == "Upload failed for v2/a.jpg: TimeoutError"
+
+
+def test_upload_reports_progress_every_500_blobs_without_urls(tmp_path):
+    plan = [(tmp_path, f"v2/{n}.jpg") for n in range(1000)]
+    lines = []
+    upload(plan, SAS, lambda url, path: None, progress=lines.append)
+    assert lines == ["500/1000 blobs uploaded", "1000/1000 blobs uploaded"]
+
+
+def test_load_env_file_reads_an_unquoted_sas_url_containing_ampersands(tmp_path):
+    env = tmp_path / ".env.local"
+    url = "https://h/c?first=1&second=a%2Bb&third=2"
+    env.write_text(f'# c\nOTHER="x y"\nDEMO_ASSETS_UPLOAD_SAS_URL={url}\n')
+    assert load_env_file(env) == {"OTHER": "x y", "DEMO_ASSETS_UPLOAD_SAS_URL": url}
+    assert load_env_file(tmp_path / "missing") == {}
+
+
+def test_main_upload_takes_the_sas_from_the_env_file(bundle, tmp_path, monkeypatch):
+    footage, cache, v1 = bundle
+    manifest_path = tmp_path / "manifest.json"
+    manifest_path.write_text(json.dumps(build_manifest(footage, cache, v1, generated_at="x")))
+    env = tmp_path / "env"
+    env.write_text(f"DEMO_ASSETS_UPLOAD_SAS_URL={SAS}&more=1\n")
+    monkeypatch.delenv("DEMO_ASSETS_UPLOAD_SAS_URL", raising=False)
+    urls = []
+    monkeypatch.setattr("backend.publish_assets.put_blob", lambda url, path: urls.append(url))
+    main(["upload", "--footage", str(footage), "--cache", str(cache), "--manifest", str(manifest_path), "--env-file", str(env)])
+    assert len(urls) == 3 and all("more=1" in url for url in urls)
