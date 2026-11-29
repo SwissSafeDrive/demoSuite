@@ -6,7 +6,7 @@ import pytest
 from backend.publish_assets import UploadError, build_manifest, upload_plan, upload
 
 HOST = ".".join(("teststore", "blob", "core", "windows", "net"))
-SAS = f"https://{HOST}/demo-assets?sig=private-test-value"
+SAS = f"https://{HOST}/demo-assets?sample=private-test-value"
 
 
 def sha(data):
@@ -87,7 +87,7 @@ def test_upload_sends_in_plan_order_to_v2_and_never_v1(bundle):
         f"https://{HOST}/demo-assets/v2/windshield-crops/sample/1.jpg",
         f"https://{HOST}/demo-assets/v2/manifest.json",
     ]
-    assert all(url.endswith("?sig=private-test-value") for url, _ in sent)
+    assert all(url.endswith("?sample=private-test-value") for url, _ in sent)
     assert not any("/v1/" in url for url, _ in sent)
 
 
