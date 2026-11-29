@@ -1,5 +1,5 @@
 import type { Pass } from "../types";
-import { nearestFrame } from "./videoOverlay";
+import { frameAtTime, nearestFrame } from "./videoOverlay";
 
 export function behaviourStretches(pass: Pick<Pass, "behaviours">) {
   return pass.behaviours.map((stretch) => {
@@ -25,5 +25,8 @@ export function bridgeDecision(pass: Pick<Pass, "flag_time" | "best_snapshots">)
 
 export const seconds = (time: number) => `${time.toFixed(2)} s`;
 
-export const atPassEnd = (time: number, { clip, end }: { clip: Pick<Pass["clip"], "fps">; end: Pick<Pass["end"], "frame"> }) =>
-  nearestFrame(time, clip.fps) >= end.frame;
+type PassEnd = { clip: Pick<Pass["clip"], "fps">; end: Pick<Pass["end"], "frame"> };
+
+export const shownFrameAtPassEnd = (time: number, { clip, end }: PassEnd) => frameAtTime(time, clip.fps) >= end.frame;
+
+export const clockAtPassEnd = (time: number, { clip, end }: PassEnd) => nearestFrame(time, clip.fps) >= end.frame;
