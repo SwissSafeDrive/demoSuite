@@ -8,6 +8,10 @@ export function frameAtTime(time: number, fps: number) {
   return Math.floor(time * fps + 1e-7);
 }
 
+export function nearestFrame(time: number, fps: number) {
+  return Math.round(time * fps);
+}
+
 function videoProjection(viewport: Dimensions, source: Dimensions, clip: Dimensions) {
   const scale = Math.min(viewport.width / source.width, viewport.height / source.height);
   const width = source.width * scale;
@@ -56,13 +60,7 @@ export function overlayLabel(signal: NonNullable<OverlayVehicle["signal"]>, show
   return formatSignal(label, signal.percent, showPercent);
 }
 
-export function drawVideoOverlay(
-  canvas: HTMLCanvasElement,
-  video: HTMLVideoElement,
-  playback: ClipPlayback,
-  time: number,
-  selectedPassId: string,
-) {
+export function drawVideoOverlay(canvas: HTMLCanvasElement, video: HTMLVideoElement, playback: ClipPlayback, time: number, selectedPassId: string) {
   const context = canvas.getContext("2d");
   if (!context) return;
   const width = Math.round(canvas.clientWidth * window.devicePixelRatio);
