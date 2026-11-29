@@ -24,6 +24,7 @@ export async function loadCropStrip(crops: PassCrops["frames"], fetchCrop: Fetch
     }),
   );
   if (signal?.aborted) release();
+  else signal?.addEventListener("abort", release, { once: true });
 
   return {
     size: urls.size,

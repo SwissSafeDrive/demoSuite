@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import type { Pass } from "../types";
 import { followClipTime, type Playhead } from "./playhead";
 import { usePlayheadSelected } from "./usePlayheadSelected";
@@ -19,10 +19,14 @@ export default function PassTimeline({ pass, playhead, playing, onTogglePlayback
   const stretches = useMemo(() => behaviourStretches(pass), [pass]);
   const timeRef = useRef<HTMLSpanElement>(null);
   const scrubberRef = useRef<HTMLInputElement>(null);
-  const activeStretches = usePlayheadSelected(playhead, (frame) => {
-    const currentFrame = frame ?? start.frame;
-    return stretches.map((stretch) => currentFrame >= stretch.seekFrame && currentFrame <= stretch.endFrame).join();
-  }).split(",");
+  const activeStretchAt = useCallback(
+    (frame: number | null) => {
+      const currentFrame = frame ?? start.frame;
+      return stretches.findIndex((stretch) => currentFrame >= stretch.seekFrame && currentFrame <= stretch.endFrame);
+    },
+    [stretches, start.frame],
+  );
+  const activeStretch = usePlayheadSelected(playhead, activeStretchAt);
   const span = end.frame - start.frame + 1;
 
   useLayoutEffect(() => {
@@ -57,7 +61,7 @@ export default function PassTimeline({ pass, playhead, playing, onTogglePlayback
             <button
               type="button"
               aria-label={`Seek to ${stretch.name.toLowerCase()} · ${stretch.label}`}
-              aria-current={activeStretches[index] === "true" ? "true" : undefined}
+              aria-current={index === activeStretch ? "true" : undefined}
               title={`${stretch.name} · ${stretch.label}`}
               onClick={() => onSeek(stretch.startTime)}
               key={`${stretch.name}-${stretch.seekFrame}`}

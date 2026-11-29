@@ -100,3 +100,14 @@ it("aborts open requests and revokes everything when closed while loading", asyn
   expect(revoked).toEqual(created);
   expect(created.length).toBeLessThanOrEqual(1);
 });
+
+it("revokes everything when the signal aborts after the strip finished loading", async () => {
+  const controller = new AbortController();
+  const strip = await loadCropStrip(crops, async (url) => blobFor(url), controller.signal);
+  expect(created).toHaveLength(2);
+
+  controller.abort();
+
+  expect(revoked.sort()).toEqual([...created].sort());
+  expect(strip.cropAt(10)).toBeNull();
+});

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { fetchWindshieldCrop, getPassCrops } from "../api";
 import type { Pass } from "../types";
 import { loadCropStrip, type CropStrip } from "./cropStrip";
@@ -26,7 +26,8 @@ function WindshieldCrop({ strip, playhead, playing }: { strip: CropStrip } & Pic
   const [zoom, setZoom] = useState(1);
   const imageRef = useRef<HTMLImageElement>(null);
   const tolerance = playing ? 2 : 0;
-  const hasCrop = usePlayheadSelected(playhead, (frame) => strip.cropAt(frame, tolerance) !== null);
+  const hasCropAt = useCallback((frame: number | null) => strip.cropAt(frame, tolerance) !== null, [strip, tolerance]);
+  const hasCrop = usePlayheadSelected(playhead, hasCropAt);
   useLayoutEffect(() => (imageRef.current ? followCrop(playhead, strip, tolerance, imageRef.current) : undefined), [playhead, strip, tolerance, hasCrop]);
   return (
     <>
@@ -75,12 +76,10 @@ export default function WindshieldPanel({ pass, playhead, playing, onSeek, onFla
 
   useEffect(() => {
     const controller = new AbortController();
-    let loaded: CropStrip | undefined;
     getPassCrops(passId, controller.signal)
       .then((metadata) => loadCropStrip(metadata.status === "available" ? metadata.frames : [], fetchWindshieldCrop, controller.signal))
       .then(
         (cropStrip) => {
-          loaded = cropStrip;
           if (!controller.signal.aborted) setStrip(cropStrip);
         },
         () => {
@@ -89,7 +88,6 @@ export default function WindshieldPanel({ pass, playhead, playing, onSeek, onFla
       );
     return () => {
       controller.abort();
-      loaded?.release();
       setStrip(null);
       setCropError(false);
     };
