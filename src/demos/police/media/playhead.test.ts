@@ -1,5 +1,5 @@
-import { expect, it, vi } from "vitest";
-import type { CropStrip } from "./cropStrip";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { loadCropStrip } from "./cropStrip";
 import { createPlayhead, followClipTime, followCrop, subscribeSelected } from "./playhead";
 
 const pass = { start: { frame: 100 }, end: { frame: 200 }, fps: 25 };
@@ -68,40 +68,44 @@ it("stops notifying after unsubscribe", () => {
   expect(listener).not.toHaveBeenCalled();
 });
 
-function stripOf(urls: Record<number, string>): CropStrip {
-  return {
-    size: Object.keys(urls).length,
-    cropAt: (frame, tolerance = 0) => {
-      if (frame === null) return null;
-      for (let f = frame; f >= frame - tolerance; f--) if (urls[f]) return urls[f];
-      return null;
-    },
-    release: () => {},
-  };
-}
+let objectUrls = 0;
+beforeEach(() => {
+  objectUrls = 0;
+  vi.stubGlobal("URL", { createObjectURL: () => `blob:${objectUrls++}`, revokeObjectURL: () => {} });
+});
+afterEach(() => vi.unstubAllGlobals());
 
-it("points the windshield image at the crop of each frame, keeping the previous one within tolerance", () => {
+const stripOf = (frames: number[]) =>
+  loadCropStrip(
+    frames.map((frame) => ({ frame, time_s: 0, url: `/crops/${frame}` })),
+    async () => new Blob(["crop"]),
+  );
+
+it("points the windshield image at the crop of each frame, keeping the previous one within tolerance", async () => {
   const playhead = createPlayhead();
   const image = { src: "" };
-  followCrop(playhead, stripOf({ 10: "blob:a", 14: "blob:b" }), 2, image);
+  const strip = await stripOf([10, 14]);
+  followCrop(playhead, strip, 2, image);
 
   playhead.set(10);
-  expect(image.src).toBe("blob:a");
+  expect(image.src).toBe(strip.cropAt(10));
   playhead.set(12);
-  expect(image.src).toBe("blob:a");
+  expect(image.src).toBe(strip.cropAt(10));
   playhead.set(14);
-  expect(image.src).toBe("blob:b");
+  expect(image.src).toBe(strip.cropAt(14));
+  expect(strip.cropAt(10)).not.toBe(strip.cropAt(14));
 });
 
-it("keeps the shown crop when a frame has none, and stops following after unsubscribe", () => {
+it("keeps the shown crop when a frame has none, and stops following after unsubscribe", async () => {
   const playhead = createPlayhead();
   const image = { src: "" };
-  const stop = followCrop(playhead, stripOf({ 10: "blob:a" }), 0, image);
+  const strip = await stripOf([10]);
+  const stop = followCrop(playhead, strip, 0, image);
   playhead.set(10);
   playhead.set(50);
-  expect(image.src).toBe("blob:a");
+  expect(image.src).toBe(strip.cropAt(10));
   stop();
-  playhead.set(10);
   playhead.set(11);
-  expect(image.src).toBe("blob:a");
+  playhead.set(10);
+  expect(image.src).toBe(strip.cropAt(10));
 });
