@@ -94,7 +94,7 @@ def local_path(name, footage_dir, cache_dir):
     return cache_dir / name
 
 
-def upload_plan(manifest, footage_dir, cache_dir, manifest_path=None):
+def upload_plan(manifest, footage_dir, cache_dir, manifest_path):
     """(local file, blob name) pairs: every manifest file, then the manifest itself."""
     plan = []
     for entry in manifest["files"]:
@@ -102,7 +102,7 @@ def upload_plan(manifest, footage_dir, cache_dir, manifest_path=None):
         if path.stat().st_size != entry["size"]:
             raise ValueError(f"Local file differs from the manifest: {entry['path']}")
         plan.append((path, f"{ASSET_PREFIX}/{entry['path']}"))
-    plan.append((manifest_path or Path("manifest.json"), f"{ASSET_PREFIX}/manifest.json"))
+    plan.append((manifest_path, f"{ASSET_PREFIX}/manifest.json"))
     return plan
 
 

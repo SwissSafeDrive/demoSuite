@@ -66,7 +66,7 @@ def test_manifest_rejects_missing_new_footage(bundle):
 def test_upload_plan_puts_files_before_the_manifest_all_under_v2(bundle):
     footage, cache, v1 = bundle
     manifest = build_manifest(footage, cache, v1, generated_at="x")
-    plan = upload_plan(manifest, footage, cache)
+    plan = upload_plan(manifest, footage, cache, footage / "manifest.json")
     assert [blob for _, blob in plan] == [
         "v2/footage/Cba002.mp4",
         "v2/windshield-crops/sample/1.jpg",
@@ -79,7 +79,7 @@ def test_upload_plan_puts_files_before_the_manifest_all_under_v2(bundle):
 def test_upload_sends_in_plan_order_to_v2_and_never_v1(bundle):
     footage, cache, v1 = bundle
     manifest = build_manifest(footage, cache, v1, generated_at="x")
-    plan = upload_plan(manifest, footage, cache)
+    plan = upload_plan(manifest, footage, cache, footage / "manifest.json")
     sent = []
     upload(plan, SAS, lambda url, path: sent.append((url, path)))
     assert [url.split("?")[0] for url, _ in sent] == [
@@ -98,7 +98,7 @@ def test_upload_refuses_to_write_under_v1(tmp_path):
 
 def test_upload_stops_before_the_manifest_when_a_file_fails_and_hides_the_sas(bundle):
     footage, cache, v1 = bundle
-    plan = upload_plan(build_manifest(footage, cache, v1, generated_at="x"), footage, cache)
+    plan = upload_plan(build_manifest(footage, cache, v1, generated_at="x"), footage, cache, footage / "manifest.json")
     sent = []
 
     def put(url, path):

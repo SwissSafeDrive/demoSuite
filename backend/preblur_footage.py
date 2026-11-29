@@ -9,7 +9,6 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from .asset_paths import asset_cache_directory
 from .footage import CLIPS, locate_clip
 from .pass_fixture import load_passes
 
