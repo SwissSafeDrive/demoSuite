@@ -67,8 +67,8 @@ export function getClipPlayback(clipId: string) {
   return fetchJson<ClipPlayback>(`/clips/${encodeURIComponent(clipId)}/playback`);
 }
 
-export function getPassCrops(passId: string) {
-  return fetchJson<PassCrops>(`${passPath(passId)}/crops`);
+export function getPassCrops(passId: string, signal?: AbortSignal) {
+  return fetchJson<PassCrops>(`${passPath(passId)}/crops`, { signal });
 }
 
 export async function fetchWindshieldCrop(url: string, signal?: AbortSignal) {
