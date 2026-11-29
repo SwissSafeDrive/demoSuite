@@ -8,6 +8,8 @@ export type CropStrip = {
   release: () => void;
 };
 
+const skipFailedCrop = () => null;
+
 export async function loadCropStrip(crops: PassCrops["frames"], fetchCrop: FetchCrop, signal?: AbortSignal): Promise<CropStrip> {
   const urls = new Map<number, string>();
   const release = () => {
@@ -17,12 +19,8 @@ export async function loadCropStrip(crops: PassCrops["frames"], fetchCrop: Fetch
 
   await Promise.all(
     crops.map(async ({ frame, url }) => {
-      try {
-        const blob = await fetchCrop(url, signal);
-        if (!signal?.aborted) urls.set(frame, URL.createObjectURL(blob));
-      } catch {
-        // A crop that fails to load is a frame without a crop.
-      }
+      const blob = await fetchCrop(url, signal).catch(skipFailedCrop);
+      if (blob && !signal?.aborted) urls.set(frame, URL.createObjectURL(blob));
     }),
   );
   if (signal?.aborted) release();
