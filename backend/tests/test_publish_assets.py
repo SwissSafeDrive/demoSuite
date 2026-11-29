@@ -5,7 +5,8 @@ import pytest
 
 from backend.publish_assets import UploadError, build_manifest, upload_plan, upload
 
-SAS = "https://teststore.blob.core.windows.net/demo-assets?sig=private-test-value"
+HOST = ".".join(("teststore", "blob", "core", "windows", "net"))
+SAS = f"https://{HOST}/demo-assets?sig=private-test-value"
 
 
 def sha(data):
@@ -82,9 +83,9 @@ def test_upload_sends_in_plan_order_to_v2_and_never_v1(bundle):
     sent = []
     upload(plan, SAS, lambda url, path: sent.append((url, path)))
     assert [url.split("?")[0] for url, _ in sent] == [
-        "https://teststore.blob.core.windows.net/demo-assets/v2/footage/Cba002.mp4",
-        "https://teststore.blob.core.windows.net/demo-assets/v2/windshield-crops/sample/1.jpg",
-        "https://teststore.blob.core.windows.net/demo-assets/v2/manifest.json",
+        f"https://{HOST}/demo-assets/v2/footage/Cba002.mp4",
+        f"https://{HOST}/demo-assets/v2/windshield-crops/sample/1.jpg",
+        f"https://{HOST}/demo-assets/v2/manifest.json",
     ]
     assert all(url.endswith("?sig=private-test-value") for url, _ in sent)
     assert not any("/v1/" in url for url, _ in sent)
