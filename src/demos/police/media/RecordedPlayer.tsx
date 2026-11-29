@@ -4,6 +4,7 @@ import type { ClipPlayback, Pass, PassSelection } from "../types";
 import { drawVideoOverlay, frameAtTime, vehicleAtPoint } from "./videoOverlay";
 import WindshieldPanel, { type FlagControls } from "./WindshieldPanel";
 import PassTimeline from "./PassTimeline";
+import { atPassEnd } from "./passAnalysis";
 import { createPlayhead } from "./playhead";
 import "./media.css";
 
@@ -107,7 +108,7 @@ function ClipVideo({ playback, pass, seekTime, onOpenPass, flagControls }: Recor
       return;
     }
     setError(false);
-    if (video.currentTime >= pass.end.time_s) seek(pass.start.time_s);
+    if (atPassEnd(video.currentTime, pass)) seek(pass.start.time_s);
     try {
       await video.play();
     } catch (error) {
