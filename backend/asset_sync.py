@@ -14,7 +14,7 @@ from urllib.error import HTTPError
 from urllib.parse import quote, urlsplit
 
 ASSET_CONTAINER = "demo-assets"
-ASSET_PREFIX = "v1"
+ASSET_PREFIX = "v2"
 CHUNK_SIZE = 1024 * 1024
 
 

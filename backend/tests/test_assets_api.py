@@ -154,7 +154,7 @@ def test_sync_verifies_cache_and_serves_media(asset_site, asset_client, tmp_path
         assert status["sas_configured"] is True
         assert "sas_source" not in status
         assert set(asset_site.requests) == {"manifest.json", *assets.keys()} - {CROP_PATH}
-        assert asset_site.paths[0] == "/demo-assets/v1/manifest.json"
+        assert asset_site.paths[0] == "/demo-assets/v2/manifest.json"
         assert (cached / "manifest.json").is_file()
 
         for name, data in assets.items():
@@ -210,7 +210,7 @@ def test_paste_and_rejected_sas_keep_the_secret_private(asset_site, asset_client
         assert "expired or revoked" in status["error"]["message"]
         assert status["sas_configured"] is True
         assert "sas_source" not in status
-        assert asset_site.paths == ["/demo-assets/v1/manifest.json"]
+        assert asset_site.paths == ["/demo-assets/v2/manifest.json"]
         saved = tmp_path / "cache/.read-sas"
         assert saved.read_text() == CONTAINER_SAS
         assert saved.stat().st_mode & 0o777 == 0o600
@@ -237,7 +237,7 @@ def test_env_local_settings_and_environment_precedence(asset_site, asset_client,
     with asset_client() as client:
         assert settled(client, {"X-SSD-Session": "local"})["state"] == "ready"
         assert (tmp_path / "local-cache/manifest.json").is_file()
-        assert asset_site.paths == ["/demo-assets/v1/manifest.json"]
+        assert asset_site.paths == ["/demo-assets/v2/manifest.json"]
         assert client.get("/api/assets/status", headers=SESSION).status_code == 401
 
 
@@ -276,4 +276,4 @@ def test_environment_sas_blocks_paste(asset_site, asset_client, tmp_path):
             "Update DEMO_ASSETS_READ_SAS_URL there and restart the backend."
         }
         assert not (tmp_path / "cache/.read-sas").exists()
-        assert asset_site.paths == ["/demo-assets/v1/manifest.json"]
+        assert asset_site.paths == ["/demo-assets/v2/manifest.json"]
