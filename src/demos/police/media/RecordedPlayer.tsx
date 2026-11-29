@@ -4,7 +4,7 @@ import type { ClipPlayback, Pass, PassSelection } from "../types";
 import { drawVideoOverlay, frameAtTime, vehicleAtPoint } from "./videoOverlay";
 import WindshieldPanel, { type FlagControls } from "./WindshieldPanel";
 import PassTimeline from "./PassTimeline";
-import { atPassEnd } from "./passAnalysis";
+import { clockAtPassEnd, shownFrameAtPassEnd } from "./passAnalysis";
 import { createPlayhead } from "./playhead";
 import "./media.css";
 
@@ -44,7 +44,7 @@ function ClipVideo({ playback, pass, seekTime, onOpenPass, flagControls }: Recor
       draw();
       const shownFrame = frameAtTime(time, fps);
       playhead.set(shownFrame);
-      if (!video.paused && shownFrame >= end.frame) {
+      if (!video.paused && shownFrameAtPassEnd(time, { clip: { fps }, end })) {
         video.pause();
         if (shownFrame > end.frame) video.currentTime = end.time_s;
       }
@@ -108,7 +108,7 @@ function ClipVideo({ playback, pass, seekTime, onOpenPass, flagControls }: Recor
       return;
     }
     setError(false);
-    if (atPassEnd(video.currentTime, pass)) seek(pass.start.time_s);
+    if (clockAtPassEnd(video.currentTime, pass)) seek(pass.start.time_s);
     try {
       await video.play();
     } catch (error) {

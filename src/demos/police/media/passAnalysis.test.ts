@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { atPassEnd, behaviourStretches } from "./passAnalysis";
+import { behaviourStretches, clockAtPassEnd, shownFrameAtPassEnd } from "./passAnalysis";
 
 test("a stretch projects clip timings and its simulated signal label", () => {
   const [stretch] = behaviourStretches({
@@ -26,8 +26,16 @@ test("a stretch projects clip timings and its simulated signal label", () => {
 
 test("a Pass counts as finished once the displayed frame is its end frame, even when the clock reads just under the end time", () => {
   const pass = { clip: { fps: 25 }, end: { frame: 943, time_s: 37.72 } };
-  expect(atPassEnd(37.72, pass)).toBe(true);
-  expect(atPassEnd(37.719999, pass)).toBe(true);
-  expect(atPassEnd(37.76, pass)).toBe(true);
-  expect(atPassEnd(37.68, pass)).toBe(false);
+  expect(clockAtPassEnd(37.72, pass)).toBe(true);
+  expect(clockAtPassEnd(37.719999, pass)).toBe(true);
+  expect(clockAtPassEnd(37.76, pass)).toBe(true);
+  expect(clockAtPassEnd(37.68, pass)).toBe(false);
+});
+
+test("the shown frame only reaches the Pass end once the end frame itself is displayed", () => {
+  const pass = { clip: { fps: 25 }, end: { frame: 943, time_s: 37.72 } };
+  expect(shownFrameAtPassEnd(37.7, pass)).toBe(false);
+  expect(clockAtPassEnd(37.7, pass)).toBe(true);
+  expect(shownFrameAtPassEnd(37.72, pass)).toBe(true);
+  expect(shownFrameAtPassEnd(37.76, pass)).toBe(true);
 });
