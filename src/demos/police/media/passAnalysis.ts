@@ -23,3 +23,6 @@ export function bridgeDecision(pass: Pick<Pass, "flag_time" | "best_snapshots">)
 }
 
 export const seconds = (time: number) => `${time.toFixed(2)} s`;
+
+// The clock can read a hair under the end time while the end frame is on screen, so compare to the nearest frame.
+export const atPassEnd = (time: number, { clip, end }: Pick<Pass, "clip" | "end">) => Math.round(time * clip.fps) >= end.frame;
