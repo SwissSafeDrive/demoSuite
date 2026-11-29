@@ -76,6 +76,14 @@ def test_upload_plan_puts_files_before_the_manifest_all_under_v2(bundle):
     assert plan[1][0] == cache / "windshield-crops/sample/1.jpg"
 
 
+def test_upload_plan_rejects_a_local_file_with_the_manifest_size_but_another_hash(bundle):
+    footage, cache, v1 = bundle
+    manifest = build_manifest(footage, cache, v1, generated_at="x")
+    (footage / "Cba002.mp4").write_bytes(b"NEW-HEVC-002")
+    with pytest.raises(ValueError, match="Cba002.mp4"):
+        upload_plan(manifest, footage, cache, footage / "manifest.json")
+
+
 def test_upload_sends_in_plan_order_to_v2_and_never_v1(bundle):
     footage, cache, v1 = bundle
     manifest = build_manifest(footage, cache, v1, generated_at="x")
