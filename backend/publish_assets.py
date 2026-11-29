@@ -13,7 +13,7 @@ from pathlib import Path
 from urllib.parse import quote, urlsplit
 
 from .asset_paths import asset_cache_directory
-from .asset_sync import ASSET_PREFIX, azure_blob_url
+from .asset_sync import ASSET_CONTAINER, ASSET_PREFIX, azure_blob_url
 
 DEFAULT_FOOTAGE = Path.home() / "ssd-footage-v2" / "footage"
 DEFAULT_MANIFEST = Path.home() / "ssd-footage-v2" / "manifest.json"
@@ -67,16 +67,21 @@ def file_digest(path):
         return hashlib.file_digest(file, "sha256").hexdigest()
 
 
+def local_path(name, footage_dir, cache_dir):
+    if name.startswith(FOOTAGE_FOLDER):
+        return footage_dir / name.removeprefix(FOOTAGE_FOLDER)
+    return cache_dir / name
+
+
 def build_manifest(footage_dir, cache_dir, v1_manifest, generated_at=None):
     """New footage plus the v1 crops, each crop re-hashed against v1 so a bad cache cannot be published."""
     files = []
     for entry in v1_manifest["files"]:
         name = entry["path"]
+        path = local_path(name, footage_dir, cache_dir)
         if name.startswith(FOOTAGE_FOLDER):
-            path = footage_dir / name.removeprefix(FOOTAGE_FOLDER)
             files.append({"path": name, "size": path.stat().st_size, "sha256": file_digest(path)})
             continue
-        path = cache_dir / name
         if path.stat().st_size != entry["size"] or file_digest(path) != entry["sha256"]:
             raise ValueError(f"Cached file differs from the v1 manifest: {name}")
         files.append(dict(entry))
@@ -88,18 +93,12 @@ def build_manifest(footage_dir, cache_dir, v1_manifest, generated_at=None):
     }
 
 
-def local_path(name, footage_dir, cache_dir):
-    if name.startswith(FOOTAGE_FOLDER):
-        return footage_dir / name.removeprefix(FOOTAGE_FOLDER)
-    return cache_dir / name
-
-
 def upload_plan(manifest, footage_dir, cache_dir, manifest_path):
     """(local file, blob name) pairs: every manifest file, then the manifest itself."""
     plan = []
     for entry in manifest["files"]:
         path = local_path(entry["path"], footage_dir, cache_dir)
-        if path.stat().st_size != entry["size"]:
+        if path.stat().st_size != entry["size"] or file_digest(path) != entry["sha256"]:
             raise ValueError(f"Local file differs from the manifest: {entry['path']}")
         plan.append((path, f"{ASSET_PREFIX}/{entry['path']}"))
     plan.append((manifest_path, f"{ASSET_PREFIX}/manifest.json"))
@@ -143,7 +142,7 @@ def put_with_retry(put, url, path, sleep):
 
 def upload(plan, sas_url, put=put_blob, sleep=time.sleep, progress=print):
     parts = azure_blob_url(sas_url)
-    base = f"{parts.scheme}://{parts.netloc}/demo-assets/"
+    base = f"{parts.scheme}://{parts.netloc}/{ASSET_CONTAINER}/"
     for path, blob in plan:
         if not blob.startswith(f"{ASSET_PREFIX}/"):
             raise ValueError(f"Refusing to write outside {ASSET_PREFIX}/: {blob}")

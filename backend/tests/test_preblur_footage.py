@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 from backend.pass_fixture import load_passes
+from backend import preblur_footage
 from backend.preblur_footage import blur_boxes_by_frame, plate_blur, preblur_clip
 
 FFMPEG = "/opt/homebrew/bin/ffmpeg"
@@ -109,3 +110,9 @@ def test_preblur_clip_keeps_frame_count_drops_audio_keyframes_and_blurs(tmp_path
 
     assert sharpness(frame(out, 3)) < sharpness(frame(source_clip, 3)) / 2
     assert abs(sharpness(frame(out, 8)) - sharpness(frame(source_clip, 8))) < 0.2 * sharpness(frame(source_clip, 8))
+
+
+def test_preblur_clip_fails_clearly_when_ffmpeg_is_not_on_the_path(tmp_path, monkeypatch):
+    monkeypatch.setattr(preblur_footage.shutil, "which", lambda name: None)
+    with pytest.raises(RuntimeError, match="ffmpeg"):
+        preblur_clip(tmp_path / "in.mp4", tmp_path / "out.mp4", {})

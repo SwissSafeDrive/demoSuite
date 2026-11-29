@@ -1,6 +1,7 @@
 """Re-encode the demo clips as HEVC with every tracked plate region blurred into the video."""
 
 import argparse
+import shutil
 import subprocess
 import sys
 from collections import defaultdict
@@ -11,9 +12,9 @@ import numpy as np
 
 from .footage import CLIPS, locate_clip
 from .pass_fixture import load_passes
+from .publish_assets import DEFAULT_FOOTAGE
 
-FFMPEG = "/opt/homebrew/bin/ffmpeg"
-DEFAULT_OUTPUT = Path.home() / "ssd-footage-v2" / "footage"
+DEFAULT_OUTPUT = DEFAULT_FOOTAGE
 DEFAULT_BITRATE = "40M"
 GOP = 5
 
@@ -48,6 +49,9 @@ def bitrate_kbps(bitrate):
 
 
 def preblur_clip(source, output, boxes, bitrate=DEFAULT_BITRATE, gop=GOP):
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise RuntimeError("ffmpeg was not found on PATH; install it to pre-blur footage")
     capture = cv2.VideoCapture(str(source))
     try:
         width = int(capture.get(cv2.CAP_PROP_FRAME_WIDTH))
@@ -56,7 +60,7 @@ def preblur_clip(source, output, boxes, bitrate=DEFAULT_BITRATE, gop=GOP):
         output.parent.mkdir(parents=True, exist_ok=True)
         kbps = bitrate_kbps(bitrate)
         encoder = subprocess.Popen(
-            [FFMPEG, "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24",
+            [ffmpeg, "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24",
              "-s", f"{width}x{height}", "-r", f"{fps:g}", "-i", "-", "-an",
              "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p",
              "-c:v", "libx265", "-preset", "fast", "-profile:v", "main", "-b:v", bitrate,
