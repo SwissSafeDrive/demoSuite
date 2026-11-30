@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { fetchWindshieldCrop, getPassCrops } from "../api";
-import type { Pass, PassCrops } from "../types";
+import type { Pass } from "../types";
+import { loadCropStrip, type CropStrip } from "./cropStrip";
+import { followCrop, type Playhead } from "./playhead";
+import { usePlayheadSelected } from "./usePlayheadSelected";
 import "./media.css";
 
-type CropFrames = Map<number, string>;
 type Seek = (time: number) => void;
 export type FlagControls = {
   onFlag: () => void;
@@ -13,57 +15,27 @@ export type FlagControls = {
 
 type WindshieldPanelProps = FlagControls & {
   pass: Pass;
-  frame: number | null;
+  playhead: Playhead;
   playing: boolean;
   onSeek: Seek;
 };
 
 import { bridgeDecision, seconds } from "./passAnalysis";
 
-function useWindshieldImage(frames: CropFrames, frame: number | null, tolerance = 0) {
-  const [image, setImage] = useState<{ frame: number; url: string } | null>(null);
-  const [failedFrame, setFailedFrame] = useState<number | null>(null);
-  const path = frame === null ? undefined : frames.get(frame);
-
-  useEffect(() => {
-    if (!path || frame === null) return;
-    const controller = new AbortController();
-    fetchWindshieldCrop(path, controller.signal).then(
-      (blob) => {
-        if (!controller.signal.aborted) {
-          setFailedFrame(null);
-          setImage({ frame, url: URL.createObjectURL(blob) });
-        }
-      },
-      () => {
-        if (!controller.signal.aborted) setFailedFrame(frame);
-      },
-    );
-    return () => controller.abort();
-  }, [frame, path]);
-
-  const imageUrl = image?.url;
-  useEffect(
-    () => () => {
-      if (imageUrl) URL.revokeObjectURL(imageUrl);
-    },
-    [imageUrl],
-  );
-
-  const visible = frame !== null && path && failedFrame !== frame && image && frame >= image.frame && frame - image.frame <= tolerance;
-  return { url: visible ? image?.url : null, loading: path && failedFrame !== frame };
-}
-
-function WindshieldCrop({ frames, frame, playing }: { frames: CropFrames } & Pick<WindshieldPanelProps, "frame" | "playing">) {
+function WindshieldCrop({ strip, playhead, playing }: { strip: CropStrip } & Pick<WindshieldPanelProps, "playhead" | "playing">) {
   const [zoom, setZoom] = useState(1);
-  const { url, loading } = useWindshieldImage(frames, frame, playing ? 2 : 0);
+  const imageRef = useRef<HTMLImageElement>(null);
+  const tolerance = playing ? 2 : 0;
+  const hasCropAt = useCallback((frame: number | null) => strip.cropAt(frame, tolerance) !== null, [strip, tolerance]);
+  const hasCrop = usePlayheadSelected(playhead, hasCropAt);
+  useLayoutEffect(() => (imageRef.current ? followCrop(playhead, strip, tolerance, imageRef.current) : undefined), [playhead, strip, tolerance, hasCrop]);
   return (
     <>
-      <div className="windshield-viewport" tabIndex={url && zoom > 1 ? 0 : undefined} aria-label="Windshield crop">
-        {url ? (
-          <img src={url} alt="Windshield" draggable={false} style={{ width: `${zoom * 100}%` }} />
+      <div className="windshield-viewport" tabIndex={hasCrop && zoom > 1 ? 0 : undefined} aria-label="Windshield crop">
+        {hasCrop ? (
+          <img ref={imageRef} alt="Windshield" draggable={false} style={{ width: `${zoom * 100}%` }} />
         ) : (
-          <p>{loading ? "Loading windshield…" : "Not assessable"}</p>
+          <p>Not assessable</p>
         )}
       </div>
       <label className="windshield-zoom">
@@ -74,7 +46,7 @@ function WindshieldCrop({ frames, frame, playing }: { frames: CropFrames } & Pic
           max="4"
           step="0.25"
           value={zoom}
-          disabled={!frames.size}
+          disabled={!strip.size}
           onChange={(event) => setZoom(Number(event.target.value))}
         />
         <output>{zoom}×</output>
@@ -83,11 +55,11 @@ function WindshieldCrop({ frames, frame, playing }: { frames: CropFrames } & Pic
   );
 }
 
-function Snapshot({ frames, snapshot, onSeek }: { frames: CropFrames; snapshot: { frame: number; time: number }; onSeek: Seek }) {
-  const { url, loading } = useWindshieldImage(frames, snapshot.frame);
+function Snapshot({ strip, snapshot, onSeek }: { strip: CropStrip; snapshot: { frame: number; time: number }; onSeek: Seek }) {
+  const url = strip.cropAt(snapshot.frame);
   return (
     <figure className="bridge-snapshot">
-      {url ? <img src={url} alt="Best windshield Snapshot" /> : <p>{loading ? "Loading Snapshot…" : "Snapshot unavailable"}</p>}
+      {url ? <img src={url} alt="Best windshield Snapshot" /> : <p>Snapshot unavailable</p>}
       <figcaption>
         <button type="button" onClick={() => onSeek(snapshot.time)}>
           Best Snapshot · Seek to {seconds(snapshot.time)}
@@ -97,27 +69,29 @@ function Snapshot({ frames, snapshot, onSeek }: { frames: CropFrames; snapshot: 
   );
 }
 
-export default function WindshieldPanel({ pass, frame, playing, onSeek, onFlag, flagDisabled, flagError }: WindshieldPanelProps) {
+export default function WindshieldPanel({ pass, playhead, playing, onSeek, onFlag, flagDisabled, flagError }: WindshieldPanelProps) {
   const { passId, flagged_manually: flaggedManually } = pass;
-  const [crops, setCrops] = useState<PassCrops["frames"] | null>(null);
+  const [strip, setStrip] = useState<CropStrip | null>(null);
   const [cropError, setCropError] = useState(false);
 
   useEffect(() => {
-    let active = true;
-    getPassCrops(passId).then(
-      (metadata) => {
-        if (active) setCrops(metadata.status === "available" ? metadata.frames : []);
-      },
-      () => {
-        if (active) setCropError(true);
-      },
-    );
+    const controller = new AbortController();
+    getPassCrops(passId, controller.signal)
+      .then((metadata) => loadCropStrip(metadata.status === "available" ? metadata.frames : [], fetchWindshieldCrop, controller.signal))
+      .then(
+        (cropStrip) => {
+          if (!controller.signal.aborted) setStrip(cropStrip);
+        },
+        () => {
+          if (!controller.signal.aborted) setCropError(true);
+        },
+      );
     return () => {
-      active = false;
+      controller.abort();
+      setStrip(null);
+      setCropError(false);
     };
   }, [passId]);
-
-  const frames = useMemo(() => new Map(crops?.map(({ frame, url }) => [frame, url])), [crops]);
 
   const { flagTime, snapshots } = bridgeDecision(pass);
 
@@ -130,12 +104,12 @@ export default function WindshieldPanel({ pass, frame, playing, onSeek, onFlag, 
         <div className="windshield-viewport">
           <p role="alert">Windshield crops are unavailable.</p>
         </div>
-      ) : crops === null ? (
+      ) : strip === null ? (
         <div className="windshield-viewport">
           <p>Loading windshield…</p>
         </div>
       ) : (
-        <WindshieldCrop frames={frames} frame={frame} playing={playing} />
+        <WindshieldCrop strip={strip} playhead={playhead} playing={playing} />
       )}
       <div className="windshield-case">
         <button type="button" onClick={onFlag} disabled={flagDisabled || flaggedManually}>
@@ -151,7 +125,7 @@ export default function WindshieldPanel({ pass, frame, playing, onSeek, onFlag, 
               Flag time {seconds(flagTime)} <span className="simulated-signal">SIMULATED SIGNAL</span>
             </p>
           )}
-          {crops !== null && snapshots.map((snapshot) => <Snapshot key={snapshot.frame} frames={frames} snapshot={snapshot} onSeek={onSeek} />)}
+          {strip !== null && snapshots.map((snapshot) => <Snapshot key={snapshot.frame} strip={strip} snapshot={snapshot} onSeek={onSeek} />)}
         </section>
       )}
     </aside>

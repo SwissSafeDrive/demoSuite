@@ -4,6 +4,8 @@ import type { ClipPlayback, Pass, PassSelection } from "../types";
 import { drawVideoOverlay, frameAtTime, vehicleAtPoint } from "./videoOverlay";
 import WindshieldPanel, { type FlagControls } from "./WindshieldPanel";
 import PassTimeline from "./PassTimeline";
+import { clockAtPassEnd, shownFrameAtPassEnd } from "./passAnalysis";
+import { createPlayhead } from "./playhead";
 import "./media.css";
 
 type RecordedPlayerProps = {
@@ -17,7 +19,7 @@ function ClipVideo({ playback, pass, seekTime, onOpenPass, flagControls }: Recor
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const displayedTime = useRef<number | null>(null);
-  const [frame, setFrame] = useState<number | null>(null);
+  const [playhead] = useState(createPlayhead);
   const [playing, setPlaying] = useState(false);
   const [error, setError] = useState(false);
   const { fps } = playback.clip;
@@ -28,13 +30,12 @@ function ClipVideo({ playback, pass, seekTime, onOpenPass, flagControls }: Recor
     const canvas = canvasRef.current;
     if (!video || !canvas) return;
 
-    const sample = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
     const hasVideoCallbacks = typeof video.requestVideoFrameCallback === "function";
     let frameId = 0;
 
     const draw = () => {
       if (displayedTime.current === null) return;
-      drawVideoOverlay(canvas, video, sample, playback, displayedTime.current, passId);
+      drawVideoOverlay(canvas, video, playback, displayedTime.current, passId);
     };
 
     const showFrame = (time: number) => {
@@ -42,8 +43,8 @@ function ClipVideo({ playback, pass, seekTime, onOpenPass, flagControls }: Recor
       displayedTime.current = time;
       draw();
       const shownFrame = frameAtTime(time, fps);
-      setFrame(shownFrame);
-      if (!video.paused && shownFrame >= end.frame) {
+      playhead.set(shownFrame);
+      if (!video.paused && shownFrameAtPassEnd(time, { clip: { fps }, end })) {
         video.pause();
         if (shownFrame > end.frame) video.currentTime = end.time_s;
       }
@@ -52,7 +53,7 @@ function ClipVideo({ playback, pass, seekTime, onOpenPass, flagControls }: Recor
     const drawCurrent = () => showFrame(video.currentTime);
     const startSeek = () => {
       displayedTime.current = null;
-      setFrame(null);
+      playhead.set(null);
     };
     const nextFrame = () => {
       frameId = video.requestVideoFrameCallback((_, { mediaTime }) => {
@@ -78,7 +79,7 @@ function ClipVideo({ playback, pass, seekTime, onOpenPass, flagControls }: Recor
       video.removeEventListener("timeupdate", drawCurrent);
       if (hasVideoCallbacks) video.cancelVideoFrameCallback(frameId);
     };
-  }, [end, fps, passId, playback]);
+  }, [end, fps, passId, playback, playhead]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -107,7 +108,7 @@ function ClipVideo({ playback, pass, seekTime, onOpenPass, flagControls }: Recor
       return;
     }
     setError(false);
-    if (video.currentTime >= pass.end.time_s) seek(pass.start.time_s);
+    if (clockAtPassEnd(video.currentTime, pass)) seek(pass.start.time_s);
     try {
       await video.play();
     } catch (error) {
@@ -153,8 +154,8 @@ function ClipVideo({ playback, pass, seekTime, onOpenPass, flagControls }: Recor
           />
           <canvas ref={canvasRef} aria-hidden="true" />
         </div>
-        <WindshieldPanel pass={pass} frame={frame} playing={playing} onSeek={seek} {...flagControls} />
-        <PassTimeline pass={pass} frame={frame} playing={playing} onTogglePlayback={togglePlayback} onSeek={seek} />
+        <WindshieldPanel pass={pass} playhead={playhead} playing={playing} onSeek={seek} {...flagControls} />
+        <PassTimeline pass={pass} playhead={playhead} playing={playing} onTogglePlayback={togglePlayback} onSeek={seek} />
       </div>
     </>
   );

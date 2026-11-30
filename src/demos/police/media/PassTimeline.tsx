@@ -1,9 +1,12 @@
+import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import type { Pass } from "../types";
+import { followClipTime, type Playhead } from "./playhead";
+import { usePlayheadSelected } from "./usePlayheadSelected";
 import "./media.css";
 
 type PassTimelineProps = {
   pass: Pass;
-  frame: number | null;
+  playhead: Playhead;
   playing: boolean;
   onTogglePlayback: () => void;
   onSeek: (time: number) => void;
@@ -11,11 +14,26 @@ type PassTimelineProps = {
 
 import { behaviourStretches, seconds } from "./passAnalysis";
 
-export default function PassTimeline({ pass, frame, playing, onTogglePlayback, onSeek }: PassTimelineProps) {
+export default function PassTimeline({ pass, playhead, playing, onTogglePlayback, onSeek }: PassTimelineProps) {
   const { start, end, clip } = pass;
-  const stretches = behaviourStretches(pass);
-  const currentFrame = frame ?? start.frame;
+  const stretches = useMemo(() => behaviourStretches(pass), [pass]);
+  const timeRef = useRef<HTMLSpanElement>(null);
+  const scrubberRef = useRef<HTMLInputElement>(null);
+  const activeStretchAt = useCallback(
+    (frame: number | null) => {
+      const currentFrame = frame ?? start.frame;
+      return stretches.findIndex((stretch) => currentFrame >= stretch.seekFrame && currentFrame <= stretch.endFrame);
+    },
+    [stretches, start.frame],
+  );
+  const activeStretch = usePlayheadSelected(playhead, activeStretchAt);
   const span = end.frame - start.frame + 1;
+
+  useLayoutEffect(() => {
+    const time = timeRef.current;
+    const scrubber = scrubberRef.current;
+    return time && scrubber ? followClipTime(playhead, { start, end, fps: clip.fps }, { time, scrubber }) : undefined;
+  }, [playhead, start, end, clip.fps]);
 
   return (
     <section className="pass-timeline" aria-label="Whole Pass timeline">
@@ -24,27 +42,26 @@ export default function PassTimeline({ pass, frame, playing, onTogglePlayback, o
         <button type="button" onClick={onTogglePlayback}>
           {playing ? "Pause" : "Play"}
         </button>
-        <span>Clip time {seconds(currentFrame / clip.fps)}</span>
+        <span ref={timeRef} />
         <button type="button" onClick={() => onSeek(start.time_s)}>
           Go to Pass start
         </button>
       </div>
       <input
         aria-label="Whole Pass scrubber"
-        aria-valuetext={seconds(currentFrame / clip.fps)}
+        ref={scrubberRef}
         type="range"
         min={start.frame}
         max={end.frame}
-        value={Math.min(end.frame, Math.max(start.frame, currentFrame))}
         onChange={(event) => onSeek(Number(event.target.value) / clip.fps)}
       />
       {stretches.length > 0 && (
         <div className="pass-stretch-track">
-          {stretches.map((stretch) => (
+          {stretches.map((stretch, index) => (
             <button
               type="button"
               aria-label={`Seek to ${stretch.name.toLowerCase()} · ${stretch.label}`}
-              aria-current={currentFrame >= stretch.seekFrame && currentFrame <= stretch.endFrame ? "true" : undefined}
+              aria-current={index === activeStretch ? "true" : undefined}
               title={`${stretch.name} · ${stretch.label}`}
               onClick={() => onSeek(stretch.startTime)}
               key={`${stretch.name}-${stretch.seekFrame}`}

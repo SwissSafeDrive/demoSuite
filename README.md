@@ -32,7 +32,11 @@ Start the backend in the activated environment.
 python backend/backend_runner.py
 ```
 
-Run `npm run dev` in another terminal and open `/#/demo-06` on the local Vite server. The first launch downloads about 2.1 GB into `.demo-assets/`. Set `SSD_ASSET_CACHE_DIR` in `.env.local` to use a different cache directory.
+Run `npm run dev` in another terminal and open `/#/demo-06` on the local Vite server. The first launch downloads about 0.8 GB (asset bundle `v2/`) into `.demo-assets/`. Set `SSD_ASSET_CACHE_DIR` in `.env.local` to use a different cache directory.
+
+## Publishing the asset bundle
+
+`python -m backend.publish_assets build` writes `~/ssd-footage-v2/manifest.json` from the footage in `~/ssd-footage-v2/footage` and the crops in the asset cache; rerun it whenever the footage is re-encoded. `python -m backend.publish_assets upload --dry-run` lists what goes where. Without `--dry-run` it uploads to `v2/` (files first, manifest last, never `v1/`) using the write SAS `DEMO_ASSETS_UPLOAD_SAS_URL`, read from the environment or else from `.env.local` (override with `--env-file`). Do not `source` `.env.local` in a shell: SAS URLs contain unquoted `&`. Each blob is retried on transient errors (timeouts, connection errors, HTTP 408/429/5xx) with exponential backoff, and progress prints every 500 blobs; rerunning is safe because blobs are overwritten.
 
 ## Verification
 
